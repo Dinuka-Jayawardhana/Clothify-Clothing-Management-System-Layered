@@ -418,13 +418,14 @@
                                        </font>
                                     </Button>
                                  </children></AnchorPane>
-                              <AnchorPane fx:id="productDashboardPane" layoutX="14.0" layoutY="86.0" prefHeight="460.0" prefWidth="902.0" AnchorPane.bottomAnchor="-7.600000000000023" AnchorPane.leftAnchor="14.0" AnchorPane.rightAnchor="-14.0" AnchorPane.topAnchor="86.0">
+                              <AnchorPane fx:id="productDashboardPane" layoutY="74.0" prefHeight="460.0" prefWidth="902.0" AnchorPane.bottomAnchor="5.2000000000000455" AnchorPane.leftAnchor="0.0" AnchorPane.rightAnchor="0.7999999999999545" AnchorPane.topAnchor="74.0">
                                  <children>
                                     <AnchorPane layoutX="8.0" layoutY="4.0" prefHeight="426.0" prefWidth="679.0" style="-fx-background-color: white; -fx-background-radius: 14px;" visible="false" AnchorPane.bottomAnchor="28.0" AnchorPane.leftAnchor="8.0" AnchorPane.rightAnchor="213.60000000000002" AnchorPane.topAnchor="4.0">
                                        <children>
                                           <PieChart fx:id="pieChartProductCategory" layoutX="75.0" layoutY="13.0" AnchorPane.bottomAnchor="13.399999999999977" AnchorPane.leftAnchor="75.0" AnchorPane.rightAnchor="104.0" AnchorPane.topAnchor="12.799999999999955" />
                                        </children>
                                     </AnchorPane>
+                                    <PieChart fx:id="pieChartProductCategory" layoutX="104.0" layoutY="17.0" AnchorPane.bottomAnchor="39.99999999999994" AnchorPane.leftAnchor="104.0" AnchorPane.rightAnchor="296.80000000000007" AnchorPane.topAnchor="17.0" />
                                     <Button layoutX="726.0" layoutY="404.0" mnemonicParsing="false" onAction="#btnSlupplierReportOnAction" prefHeight="30.0" prefWidth="141.0" style="-fx-background-color: #00674b;" text="Supplier Report" textFill="WHITE" AnchorPane.bottomAnchor="23.99999999999998" AnchorPane.rightAnchor="33.200000000000074">
                                        <font>
                                           <Font name="System Bold" size="14.0" />
@@ -614,7 +615,7 @@
                                                 <Font name="System Bold" size="12.0" />
                                              </font>
                                           </Label>
-                                          <Button layoutX="92.0" layoutY="417.0" mnemonicParsing="false" onAction="#btnConfirmOrderOnAction" prefHeight="31.0" prefWidth="157.0" style="-fx-background-color: #008000;" text="Confirm Order" textFill="WHITE">
+                                          <Button fx:id="btnConfirmOrder" layoutX="92.0" layoutY="417.0" mnemonicParsing="false" onAction="#btnConfirmOrderOnAction" prefHeight="31.0" prefWidth="157.0" style="-fx-background-color: #008000;" text="Confirm Order" textFill="WHITE">
                                              <font>
                                                 <Font name="System Bold" size="15.0" />
                                              </font>

@@ -10,7 +10,7 @@ import javafx.scene.control.Spinner;
 import javafx.scene.control.SpinnerValueFactory;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
-import model.CartProduct;
+import dto.CartProduct;
 
 import java.net.URL;
 import java.util.ResourceBundle;

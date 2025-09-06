@@ -1,4 +1,4 @@
-package model;
+package entity;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -8,10 +8,14 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 
-public class Account {
+public class UserEntity {
     private String userID;
     private String userName;
     private String userEmail;
-    private String userPassword;
-    private String userRole;
+    private String userPhoneNo;
+    private String userAddress;
+    private String userNIC;
+    private String userGender;
+    private String userDob;
+    private String userPost;
 }

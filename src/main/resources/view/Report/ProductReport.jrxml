@@ -33,11 +33,6 @@
 		<property name="com.jaspersoft.studio.field.label" value="image_path"/>
 		<property name="com.jaspersoft.studio.field.tree.path" value="products"/>
 	</field>
-	<field name="created_at" class="java.time.LocalDateTime">
-		<property name="com.jaspersoft.studio.field.name" value="created_at"/>
-		<property name="com.jaspersoft.studio.field.label" value="created_at"/>
-		<property name="com.jaspersoft.studio.field.tree.path" value="products"/>
-	</field>
 	<field name="supplier_id" class="java.lang.String">
 		<property name="com.jaspersoft.studio.field.name" value="supplier_id"/>
 		<property name="com.jaspersoft.studio.field.label" value="supplier_id"/>
@@ -75,25 +70,21 @@
 			<text><![CDATA[Product ID]]></text>
 			<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="b6693d64-1fe8-4963-96e0-e8c5d808117e"/>
 		</element>
-		<element kind="staticText" uuid="b69b002a-a254-49d2-9de9-e79725156128" x="121" y="0" width="75" height="19" fontSize="12.0" bold="true">
+		<element kind="staticText" uuid="b69b002a-a254-49d2-9de9-e79725156128" x="121" y="0" width="149" height="19" fontSize="12.0" bold="true">
 			<text><![CDATA[Name]]></text>
 			<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="44a12141-b568-42b8-87a0-a1128ffba44a"/>
 		</element>
-		<element kind="staticText" uuid="b68d3101-6431-4ef4-a132-ad5a3e09d8e6" x="196" y="0" width="69" height="19" fontSize="12.0" bold="true">
+		<element kind="staticText" uuid="b68d3101-6431-4ef4-a132-ad5a3e09d8e6" x="270" y="0" width="90" height="19" fontSize="12.0" bold="true">
 			<text><![CDATA[Category]]></text>
 			<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="5e6ba947-f2b0-4b28-8afb-8c56c96c88f5"/>
 		</element>
-		<element kind="staticText" uuid="5cdafa0c-0a7f-46ee-8cab-100ffa10eb1a" x="265" y="0" width="69" height="19" fontSize="12.0" bold="true" hTextAlign="Center">
+		<element kind="staticText" uuid="5cdafa0c-0a7f-46ee-8cab-100ffa10eb1a" x="360" y="0" width="69" height="19" fontSize="12.0" bold="true" hTextAlign="Center">
 			<text><![CDATA[Unit Price (Rs.)]]></text>
 			<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="57540365-de1a-46a5-8e77-23ca944744c3"/>
 		</element>
-		<element kind="staticText" uuid="a2e624fa-cfd9-4b48-9735-49fdbd02918a" x="334" y="0" width="46" height="19" fontSize="12.0" bold="true" hTextAlign="Center">
+		<element kind="staticText" uuid="a2e624fa-cfd9-4b48-9735-49fdbd02918a" x="429" y="0" width="57" height="19" fontSize="12.0" bold="true" hTextAlign="Center">
 			<text><![CDATA[Total Units]]></text>
 			<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="75680366-d452-4f84-9aab-d9f6ebd2712f"/>
-		</element>
-		<element kind="staticText" uuid="c742cef3-a385-483d-91fe-7853c9e29950" x="380" y="0" width="106" height="19" fontSize="12.0" bold="true">
-			<text><![CDATA[Entered Date]]></text>
-			<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="d283a032-0f6a-40ab-b218-5977b4a6d529"/>
 		</element>
 		<element kind="staticText" uuid="610fa46c-69f0-4721-84fa-731809c9ca41" x="486" y="0" width="69" height="19" fontSize="12.0" bold="true" hTextAlign="Center">
 			<text><![CDATA[Supplier ID]]></text>
@@ -110,25 +101,21 @@
 				<expression><![CDATA[$F{product_id}]]></expression>
 				<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="b6693d64-1fe8-4963-96e0-e8c5d808117e"/>
 			</element>
-			<element kind="textField" uuid="ae84e066-b7c7-446a-9d4d-5e716b78d084" x="121" y="0" width="75" height="20">
+			<element kind="textField" uuid="ae84e066-b7c7-446a-9d4d-5e716b78d084" x="121" y="0" width="149" height="20">
 				<expression><![CDATA[$F{name}]]></expression>
 				<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="44a12141-b568-42b8-87a0-a1128ffba44a"/>
 			</element>
-			<element kind="textField" uuid="1aaeb703-7de9-46fa-b5cc-d1583e74548c" x="196" y="0" width="69" height="20">
+			<element kind="textField" uuid="1aaeb703-7de9-46fa-b5cc-d1583e74548c" x="270" y="0" width="90" height="20">
 				<expression><![CDATA[$F{category}]]></expression>
 				<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="5e6ba947-f2b0-4b28-8afb-8c56c96c88f5"/>
 			</element>
-			<element kind="textField" uuid="f833823f-4474-4e16-bd0b-933a28fdffac" x="265" y="0" width="69" height="20" hTextAlign="Center">
+			<element kind="textField" uuid="f833823f-4474-4e16-bd0b-933a28fdffac" x="360" y="0" width="69" height="20" hTextAlign="Center">
 				<expression><![CDATA[$F{unit_price}]]></expression>
 				<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="57540365-de1a-46a5-8e77-23ca944744c3"/>
 			</element>
-			<element kind="textField" uuid="40eb9f8a-3d38-449e-b50c-0b7fe5d5d815" x="334" y="0" width="46" height="20" hTextAlign="Center">
+			<element kind="textField" uuid="40eb9f8a-3d38-449e-b50c-0b7fe5d5d815" x="429" y="0" width="57" height="20" hTextAlign="Center">
 				<expression><![CDATA[$F{total_units}]]></expression>
 				<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="75680366-d452-4f84-9aab-d9f6ebd2712f"/>
-			</element>
-			<element kind="textField" uuid="633c708f-ef4e-4a46-8530-b3a122df3aa1" x="380" y="0" width="106" height="20">
-				<expression><![CDATA[$F{created_at}]]></expression>
-				<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="d283a032-0f6a-40ab-b218-5977b4a6d529"/>
 			</element>
 			<element kind="textField" uuid="0fc846c9-03c0-4621-af59-bcba24cd99fa" x="486" y="0" width="69" height="20" hTextAlign="Center">
 				<expression><![CDATA[$F{supplier_id}]]></expression>

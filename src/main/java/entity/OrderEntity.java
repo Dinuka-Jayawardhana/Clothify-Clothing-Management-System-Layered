@@ -1,4 +1,4 @@
-package model;
+package entity;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -10,7 +10,7 @@ import java.util.List;
 @AllArgsConstructor
 @NoArgsConstructor
 
-public class Order {
+public class OrderEntity {
     private String orderId;
     private String date;
     private String time;
@@ -20,5 +20,5 @@ public class Order {
     private Integer noOfProducts;
     private String customerId;
     private String customerEmail;
-    private List<OrderDetails> orderDetails;
+    private List<OrderDetailsEntity> orderDetails;
 }

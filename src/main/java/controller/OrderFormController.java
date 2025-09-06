@@ -5,7 +5,6 @@ import db.DBConnection;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
-import javafx.application.Platform;
 import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -13,7 +12,6 @@ import javafx.event.ActionEvent;
 import javafx.fxml.FXMLLoader;
 import javafx.fxml.Initializable;
 import javafx.geometry.Side;
-import javafx.scene.Group;
 import javafx.scene.Scene;
 import javafx.scene.chart.*;
 import javafx.scene.control.*;
@@ -27,11 +25,14 @@ import javafx.scene.layout.*;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.Duration;
-import model.*;
+import dto.*;
 import net.sf.jasperreports.engine.*;
 import net.sf.jasperreports.engine.design.JasperDesign;
 import net.sf.jasperreports.engine.xml.JRXmlLoader;
 import net.sf.jasperreports.view.JasperViewer;
+import service.ServiceFactory;
+import service.custom.*;
+import util.ServiceType;
 import util.crudUtil;
 import javafx.geometry.Insets;
 
@@ -196,7 +197,14 @@ public class OrderFormController implements Initializable, CartUpdateListener {
     public AnchorPane rootPane;
     public VBox vBoxAccount;
     public AnchorPane rootAccountPane;
+    public Button btnConfirmOrder;
 
+    ProductService productService = ServiceFactory.getInstance().getServiceType(ServiceType.PRODUCT);
+    UserService userService = ServiceFactory.getInstance().getServiceType(ServiceType.USER);
+    AccountService accountService = ServiceFactory.getInstance().getServiceType(ServiceType.ACCOUNT);
+    SupplierService supplierService = ServiceFactory.getInstance().getServiceType(ServiceType.SUPPLIER);
+    OrderService orderService = ServiceFactory.getInstance().getServiceType(ServiceType.ORDER);
+    OrderDetailsService orderDetailsService = ServiceFactory.getInstance().getServiceType(ServiceType.ORDERDETAILS);
 
     private boolean isRecordSearched = false;
     private int maxColumns = 3;
@@ -216,16 +224,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
 
     public String generateNextUserID() {
         try {
-            ResultSet rs = crudUtil.execute("SELECT user_id FROM user ORDER BY user_id DESC LIMIT 1");
-            if (rs.next()) {
-                String lastID = rs.getString("user_id");
-                int numericPart = Integer.parseInt(lastID.substring(1));
-                int nextIDNum = numericPart + 1;
-                return String.format("U%03d", nextIDNum);
-            } else {
-                // No records in DB, start from U001
-                return "U001";
-            }
+            return userService.nextUserID();
         } catch (SQLException e) {
             e.printStackTrace();
             // fallback in case of error
@@ -275,29 +274,17 @@ public class OrderFormController implements Initializable, CartUpdateListener {
 
 
 
-
-
     private List<Product> loadFromDatabase() {
-        List<Product> products = new ArrayList<>();
+
+        List<Product> productList = new ArrayList<>();
         try {
-            ResultSet resultSet = crudUtil.execute("SELECT * FROM products");
-            while (resultSet.next()) {
-                String id=resultSet.getString("product_id");
-                String name = resultSet.getString("name");
-                String category=resultSet.getString("category");
-                double price = resultSet.getDouble("unit_price");
-                int totalUnis=resultSet.getInt("total_units");
-                String imagePath = resultSet.getString("image_path"); // Ensure this is saved in DB
-                String supplierID=resultSet.getString("supplier_id");
-
-
-                products.add(new Product(id,name, category,price,totalUnis,imagePath,supplierID));
+            productList = productService.getAllProduct();
             }
-        } catch (SQLException e) {
+        catch (SQLException e) {
             e.printStackTrace();
             new Alert(Alert.AlertType.ERROR, "Failed to load products from database.").show();
         }
-        return products;
+        return productList;
     }
 
 
@@ -338,9 +325,11 @@ public class OrderFormController implements Initializable, CartUpdateListener {
 
 
         try {
-            ResultSet resultSet = crudUtil.execute("SELECT user_id FROM user WHERE nic = ?", userNIC);
-            if (resultSet.next()) {
-                new Alert(Alert.AlertType.WARNING, "Customer is already exists! or NIC is duplicated.").show();
+
+            boolean isExist = userService.isUserExcist(userNIC);
+
+            if (isExist) {
+                new Alert(Alert.AlertType.WARNING, "User is already exists! or NIC is duplicated.").show();
                 return;
             }
         } catch (SQLException e) {
@@ -351,18 +340,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         User newUser = new User(userID, userName, userEmail, userPhoneNo, userAddress,userNIC, userGender, userDOB, userPost);
 
         try {
-            boolean isAdded = crudUtil.execute(
-                    "INSERT INTO user (user_id, name, email, phone_no, address,nic, gender, dob, post) VALUES (?, ?, ?, ?, ?, ?, ?, ?,?)",
-                    newUser.getUserID(),
-                    newUser.getUserName(),
-                    newUser.getUserEmail(),
-                    newUser.getUserPhoneNo(),
-                    newUser.getUserAddress(),
-                    newUser.getUserNIC(),
-                    newUser.getUserGender(),
-                    newUser.getUserDob(),
-                    newUser.getUserPost()
-            );
+            boolean isAdded = userService.addUser(newUser);
 
             if (isAdded) {
                 new Alert(Alert.AlertType.INFORMATION, "Customer added successfully!").show();
@@ -379,24 +357,9 @@ public class OrderFormController implements Initializable, CartUpdateListener {
 
     private void loadUserTable() {
         try {
-            List<User> userList = new ArrayList<>();
-            ResultSet resultSet = crudUtil.execute("SELECT * FROM user");
+            List<User> allUserList = userService.getAllUser();
 
-            while (resultSet.next()) {
-                userList.add(new User(
-                        resultSet.getString("user_id"),
-                        resultSet.getString("name"),
-                        resultSet.getString("email"),
-                        resultSet.getString("phone_no"),
-                        resultSet.getString("address"),
-                        resultSet.getString("nic"),
-                        resultSet.getString("gender"),
-                        resultSet.getString("dob"),
-                        resultSet.getString("post")
-                ));
-            }
-
-            tblUser.setItems(FXCollections.observableArrayList(userList));
+            tblUser.setItems(FXCollections.observableArrayList(allUserList));
 
             colUserID.setCellValueFactory(new PropertyValueFactory<>("userID"));
             colUserName.setCellValueFactory(new PropertyValueFactory<>("userName"));
@@ -454,10 +417,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         }
 
         try {
-            boolean isDeleted = crudUtil.execute(
-                    "DELETE FROM user WHERE user_id = ? OR nic = ?",
-                    deleteText, deleteText
-            );
+            boolean isDeleted = userService.deleteUserById(deleteText);
 
             if (isDeleted) {
                 System.out.println("User deleted successfully.");
@@ -523,20 +483,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         User updatedUser = new User(userID, userName, userEmail, userPhoneNo, userAddress,userNIC, userGender, userDOB, userPost);
 
         try {
-            boolean isUpdated = crudUtil.execute(
-                    "UPDATE user SET name = ?, email = ?, phone_no = ?, address = ?, nic = ?, gender = ?, dob = ?, post = ? WHERE user_id = ? OR nic = ?",
-                    updatedUser.getUserName(),
-                    updatedUser.getUserEmail(),
-                    updatedUser.getUserPhoneNo(),
-                    updatedUser.getUserAddress(),
-                    updatedUser.getUserNIC(),
-                    updatedUser.getUserGender(),
-                    updatedUser.getUserDob(),
-                    updatedUser.getUserPost(),
-                    updatedUser.getUserID(),     // for WHERE user_id = ?
-                    updatedUser.getUserNIC()     // for WHERE nic = ?
-
-            );
+            boolean isUpdated = userService.updateUser(updatedUser);
 
             if (isUpdated) {
                 new Alert(Alert.AlertType.INFORMATION, "Customer Updated successfully!").show();
@@ -634,27 +581,16 @@ public class OrderFormController implements Initializable, CartUpdateListener {
 
         try {
             if (userPane.isVisible()) {
-                ResultSet resultSet = crudUtil.execute("SELECT * FROM user WHERE user_id = ? OR nic = ?", searchText, searchText);
+                User searchUser = userService.searchUserById(searchText);
 
-
-                if (resultSet.next()) {
+                if (searchUser != null) {
                     new Alert(Alert.AlertType.INFORMATION, "User found successfully.").show();
                     System.out.println("User found successfully.");
-                    User user = new User(
-                            resultSet.getString("user_id"),
-                            resultSet.getString("name"),
-                            resultSet.getString("email"),
-                            resultSet.getString("phone_no"),
-                            resultSet.getString("address"),
-                            resultSet.getString("nic"),
-                            resultSet.getString("gender"),
-                            resultSet.getString("dob"),
-                            resultSet.getString("post")
-                    );
 
-                    populateField(user);
+                    populateField(searchUser);
                     isRecordSearched = true;
                 }
+
                 else {
                     System.out.println("Customer not found.");
                     new Alert(Alert.AlertType.INFORMATION, "Customer not found").show();
@@ -663,27 +599,16 @@ public class OrderFormController implements Initializable, CartUpdateListener {
             }
 
             if (itemPane.isVisible()) {
-                ResultSet resultSet = crudUtil.execute("SELECT * FROM products WHERE product_id = ? ", searchText);
+                Product searchProduct = productService.searchProductById(searchText);
 
-
-                if (resultSet.next()) {
-
+                if (searchProduct != null) {
                     new Alert(Alert.AlertType.INFORMATION, "Product found successfully.").show();
                     System.out.println("Product found successfully.");
-                    Product product = new Product(
-                            resultSet.getString("product_id"),
-                            resultSet.getString("name"),
-                            resultSet.getString("category"),
-                            resultSet.getDouble("unit_price"),
-                            resultSet.getInt("total_units"),
-                            resultSet.getString("image_path"),
-                            resultSet.getString("supplier_id")
-                    );
-                    System.out.println(product);
 
-                    populateProductField(product);
+                    populateProductField(searchProduct);
                     isRecordSearched = true;
                 }
+
                 else {
                     System.out.println("Product not found.");
                     new Alert(Alert.AlertType.INFORMATION, "Product not found").show();
@@ -692,57 +617,34 @@ public class OrderFormController implements Initializable, CartUpdateListener {
             }
 
             if (supplierPane.isVisible()) {
-                ResultSet resultSet = crudUtil.execute(
-                        "SELECT * FROM suppliers WHERE supplier_id = ? OR name = ? OR company = ?",
-                        searchText, searchText, searchText
-                );
+                Supplier searchSupplier = supplierService.searchSupplierById(searchText);
 
-
-                if (resultSet.next()) {
+                if (searchSupplier != null) {
                     new Alert(Alert.AlertType.INFORMATION, "Supplier found successfully.").show();
-                    System.out.println("upplier found successfully.");
-                    Supplier supplier = new Supplier(
-                            resultSet.getString("supplier_id"),
-                            resultSet.getString("name"),
-                            resultSet.getString("company"),
-                            resultSet.getString("email"),
-                            resultSet.getString("phone_no"),
-                            resultSet.getString("items")
-                    );
-                    System.out.println(supplier);
+                    System.out.println("Supplier found successfully.");
 
-                    populateSupplierField(supplier);
+                    populateSupplierField(searchSupplier);
                     isRecordSearched = true;
                 }
                 else {
-                    System.out.println("Product not found.");
-                    new Alert(Alert.AlertType.INFORMATION, "Product not found").show();
+                    System.out.println("Supplier not found.");
+                    new Alert(Alert.AlertType.INFORMATION, "Supplier not found").show();
                     isRecordSearched = false;
                 }
             }
 
             if (AccountPane.isVisible()) {
-                ResultSet resultSet = crudUtil.execute(
-                        "SELECT * FROM accounts WHERE user_id = ? OR name = ? OR email = ?",
-                        searchText, searchText, searchText
-                );
 
+                Account searchAccount = accountService.searchAccountById(searchText);
 
-                if (resultSet.next()) {
+                if (searchAccount!= null) {
                     new Alert(Alert.AlertType.INFORMATION, "Account found successfully.").show();
                     System.out.println("Account found successfully.");
-                    Account account = new Account(
-                            resultSet.getString("user_id"),
-                            resultSet.getString("name"),
-                            resultSet.getString("email"),
-                            resultSet.getString("password"),
-                            resultSet.getString("role")
-                    );
-                    System.out.println(account);
 
-                    populateAccountField(account);
+                    populateAccountField(searchAccount);
                     isRecordSearched = true;
                 }
+
                 else {
                     System.out.println("Account not found.");
                     new Alert(Alert.AlertType.INFORMATION, "Account not found").show();
@@ -875,10 +777,9 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         }
 
 
-
         try {
-            ResultSet resultSet = crudUtil.execute("SELECT product_id FROM products WHERE product_id = ?", productID);
-            if (resultSet.next()) {
+            boolean isProductExcist = productService.isProductExcist(productID);
+            if (isProductExcist) {
                 new Alert(Alert.AlertType.WARNING, "Product is already exists!").show();
                 return;
             }
@@ -890,16 +791,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         Product newProduct = new Product(productID, productName, productCategory, productUnitPrice, productTotalUnits,productImgPath,supplierID);
 
         try {
-            boolean isAdded = crudUtil.execute(
-                    "INSERT INTO products (product_id, name, category, unit_price, total_units,image_path,supplier_id) VALUES (?, ?, ?, ?, ?,?,?)",
-                    newProduct.getProductID(),
-                    newProduct.getProductName(),
-                    newProduct.getProductCategory(),
-                    newProduct.getProductUnitPrice(),
-                    newProduct.getProductTotalUnits(),
-                    newProduct.getProductImgPath(),
-                    newProduct.getSupplierID()
-            );
+            boolean isAdded = productService.addProduct(newProduct);
 
             if (isAdded) {
                 setupResponsiveGrid();
@@ -917,24 +809,10 @@ public class OrderFormController implements Initializable, CartUpdateListener {
 
     private void loadProductTable() {
         try {
-            List<Product> productList = new ArrayList<>();
-            ResultSet resultSet = crudUtil.execute("SELECT * FROM products");
-
-            while (resultSet.next()) {
-
-                productList.add(new Product(
-                        resultSet.getString("product_id"),
-                        resultSet.getString("name"),
-                        resultSet.getString("category"),
-                        resultSet.getDouble("unit_price"),
-                        resultSet.getInt("total_units"),
-                        resultSet.getString("image_path"),
-                        resultSet.getString("supplier_id")
-                ));
-            }
+            List<Product> allProductList = productService.getAllProduct();
 
 
-            tblProduct.setItems(FXCollections.observableArrayList(productList));
+            tblProduct.setItems(FXCollections.observableArrayList(allProductList));
 
             colProductID.setCellValueFactory(new PropertyValueFactory<>("productID"));
             colProductName.setCellValueFactory(new PropertyValueFactory<>("productName"));
@@ -1003,16 +881,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         Product updatedProduct = new Product(productID, productName, productCategory, productUnitPrice, productTotalUnits,productImgPath,supplierID);
 
         try {
-            boolean isUpdated = crudUtil.execute(
-                    "UPDATE products SET name = ?, category = ?, unit_price = ?, total_units = ?,image_path = ?,  supplier_id = ? WHERE product_id = ?",
-                    updatedProduct.getProductName(),
-                    updatedProduct.getProductCategory(),
-                    updatedProduct.getProductUnitPrice(),
-                    updatedProduct.getProductTotalUnits(),
-                    updatedProduct.getProductImgPath(),
-                    updatedProduct.getSupplierID(),
-                    updatedProduct.getProductID()
-            );
+            boolean isUpdated = productService.updateProduct(updatedProduct);
 
             if (isUpdated) {
                 setupResponsiveGrid();
@@ -1068,7 +937,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         }
 
         try {
-            boolean isDeleted = crudUtil.execute("DELETE FROM products WHERE product_id = ?", deleteText);
+            boolean isDeleted = productService.deleteProductById(deleteText);
 
             if (isDeleted) {
                 setupResponsiveGrid();
@@ -1173,7 +1042,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
             productGridPane.setVgap(22); // adjust as needed
         }
 
-        setGridColumns(maxColumns); // 🔥 ensure GridPane has correct number of columns
+        setGridColumns(maxColumns);
         loadProductCards(demoProducts);
     }
 
@@ -1196,14 +1065,11 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         // Validate cart items against DB stock
         for (CartProduct item : ProductCardController.cartItemList) {
             try {
-                ResultSet rs = crudUtil.execute(
-                        "SELECT product_name, total_units FROM products WHERE product_id = ?",
-                        item.getProductID()
-                );
+                Product productById = productService.searchProductById(item.getProductID());
 
-                if (rs.next()) {
-                    int availableQty = rs.getInt("total_units");
-                    String productName = rs.getString("product_name");
+                if (productById!=null) {
+                    int availableQty = productById.getProductTotalUnits();
+                    String productName = productById.getProductName();
 
                     // Case 1: Cart qty > available stock → adjust
                     if (item.getProductQTY() > availableQty) {
@@ -1304,16 +1170,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
 
     public String generateNextSupplierID() {
         try {
-            ResultSet rs = crudUtil.execute("SELECT supplier_id FROM suppliers ORDER BY supplier_id DESC LIMIT 1");
-            if (rs.next()) {
-                String lastID = rs.getString("supplier_id"); // e.g. "U023"
-                int numericPart = Integer.parseInt(lastID.substring(1)); // extract "023" → 23
-                int nextIDNum = numericPart + 1;
-                return String.format("S%03d", nextIDNum);
-            } else {
-                // No records in DB, start from U001
-                return "S001";
-            }
+            return supplierService.nextSupplierID();
         } catch (SQLException e) {
             e.printStackTrace();
             return "S001";
@@ -1353,13 +1210,9 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         }
 
         try {
-            ResultSet resultSet = crudUtil.execute(
-                    "SELECT supplier_id FROM suppliers WHERE name = ? AND company = ? AND email = ? AND phone_no = ?",
-                    supplierName, supplierCompany, supplierEmail, supplierPhoneNo
-            );
+            boolean exists = supplierService.isSupplierExists(supplierName, supplierCompany, supplierEmail, supplierPhoneNo);
 
-
-            if (resultSet.next()) {
+            if (exists) {
                 new Alert(Alert.AlertType.WARNING, "Supplier already exists!").show();
                 return;
             }
@@ -1372,15 +1225,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         Supplier newSupplier = new Supplier(supplierID, supplierName, supplierCompany, supplierEmail, supplierPhoneNo, supplierItemDicription);
 
         try {
-            boolean isAdded = crudUtil.execute(
-                    "INSERT INTO suppliers (supplier_id, name, company, email, phone_no, items) VALUES (?, ?, ?, ?, ?, ?)",
-                    newSupplier.getSupplierID(),
-                    newSupplier.getSupplierName(),
-                    newSupplier.getSupplierCompany(),
-                    newSupplier.getSupplierEmail(),
-                    newSupplier.getSupplierPhoneNo(),
-                    newSupplier.getSupplierItemDiscription()
-            );
+            boolean isAdded = supplierService.addSupplier(newSupplier);
 
             if (isAdded) {
                 new Alert(Alert.AlertType.INFORMATION, "Supplier added successfully!").show();
@@ -1400,21 +1245,9 @@ public class OrderFormController implements Initializable, CartUpdateListener {
 
     private void loadSupplierTable() {
         try {
-            List<Supplier> supplierList = new ArrayList<>();
-            ResultSet resultSet = crudUtil.execute("SELECT * FROM suppliers");
+            List<Supplier> allSupplierList = supplierService.getAllSupplier();
 
-            while (resultSet.next()) {
-                supplierList.add(new Supplier(
-                        resultSet.getString("supplier_id"),
-                        resultSet.getString("name"),
-                        resultSet.getString("company"),
-                        resultSet.getString("email"),
-                        resultSet.getString("phone_no"),
-                        resultSet.getString("items")
-                ));
-            }
-
-            tblSupplier.setItems(FXCollections.observableArrayList(supplierList));
+            tblSupplier.setItems(FXCollections.observableArrayList(allSupplierList));
 
             colSupplierID.setCellValueFactory(new PropertyValueFactory<>("supplierID"));
             colSupplierName.setCellValueFactory(new PropertyValueFactory<>("supplierName"));
@@ -1485,15 +1318,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         Supplier updatedSupplier = new Supplier(supplierID, supplierName, supplierCompany, supplierEmail, supplierPhoneNo, supplierItemDicription);
 
         try {
-            boolean isUpdated = crudUtil.execute(
-                    "UPDATE Suppliers SET name = ?, company = ?, email = ?, phone_no = ?, items = ? WHERE supplier_id = ? ",
-                    updatedSupplier.getSupplierName(),
-                    updatedSupplier.getSupplierCompany(),
-                    updatedSupplier.getSupplierEmail(),
-                    updatedSupplier.getSupplierPhoneNo(),
-                    updatedSupplier.getSupplierItemDiscription(),
-                    updatedSupplier.getSupplierID()
-            );
+            boolean isUpdated = supplierService.updateSupplier(updatedSupplier);
 
             if (isUpdated) {
                 new Alert(Alert.AlertType.INFORMATION, "Supplier Updated successfully!").show();
@@ -1534,10 +1359,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         }
 
         try {
-            boolean isDeleted = crudUtil.execute(
-                    "DELETE FROM suppliers WHERE supplier_id = ? OR name = ? OR company = ?",
-                    deleteText, deleteText, deleteText
-            );
+            boolean isDeleted = supplierService.deleteSupplierById(deleteText);
 
             if (isDeleted) {
                 System.out.println("Supplier deleted successfully.");
@@ -1560,16 +1382,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
 
     public String generateNextOrderID() {
         try {
-            ResultSet rs = crudUtil.execute("SELECT order_id FROM orders ORDER BY order_id DESC LIMIT 1");
-            if (rs.next()) {
-                String lastID = rs.getString("order_id"); // e.g. "U023"
-                int numericPart = Integer.parseInt(lastID.substring(2)); // extract "023" → 23
-                int nextIDNum = numericPart + 1;
-                return String.format("OD%05d", nextIDNum);
-            } else {
-                // No records in DB, start from U001
-                return "OD00001";
-            }
+            return orderService.nextOrderID();
         } catch (SQLException e) {
             e.printStackTrace();
             // fallback in case of error
@@ -1583,6 +1396,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
 
 
     public void btnConfirmOrderOnAction(ActionEvent actionEvent) throws SQLException {
+
         String orderID = lblOrderID1.getText().replace("Order ID : ", "").trim();
         String orderDate= lblOrderDate1.getText().replace("Date : ", "").trim();
         String orderTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
@@ -1590,8 +1404,8 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         Double orderCash = Double.valueOf(lblCash1.getText().replace("Cash : Rs. ", "").trim());
         Double orderBalance = Double.valueOf(lblBallance1.getText().replace("Balance : Rs. ", "").trim());
         Integer orderNoOfProducts = Integer.valueOf(lblNoOfProducts1.getText().replace("No of Products: ", "").trim());
-        String customerID=txtCustomerID1.getText();
-        String customerEmail=txtCustomerEmail1.getText();
+        String customerID = txtCustomerID1.getText();
+        String customerEmail = txtCustomerEmail1.getText();
 
         if (customerID.isEmpty() || customerEmail.isEmpty()) {
             new Alert(Alert.AlertType.WARNING, "Please fill all the fields!").show();
@@ -1608,11 +1422,9 @@ public class OrderFormController implements Initializable, CartUpdateListener {
             return;
         }
 
-        System.out.println(orderID);
-
+        // Build order details from the single source of truth
         ArrayList<OrderDetails> orderDetails = new ArrayList<>();
-
-        cartItemList.forEach(cartItem -> {
+        ProductCardController.getCartItemList().forEach(cartItem -> {
             orderDetails.add(
                     new OrderDetails(
                             orderID,
@@ -1625,42 +1437,48 @@ public class OrderFormController implements Initializable, CartUpdateListener {
             );
         });
 
-        Order order = new Order(orderID, orderDate, orderTime, orderTotal, orderCash, orderBalance, orderNoOfProducts, customerID, customerEmail, orderDetails);
-        System.out.println(order);
+        System.out.println(orderDetails);
 
+        Order order = new Order(orderID, orderDate, orderTime, orderTotal, orderCash, orderBalance,
+                orderNoOfProducts, customerID, customerEmail, orderDetails);
+
+        Connection connection = null;
         try {
-            Connection connection = DBConnection.getInstance().getConnection();
+            connection = DBConnection.getInstance().getConnection();
             connection.setAutoCommit(false); // Start transaction
 
-            boolean isOrderAdded = addOrder(order);
+            boolean isOrderAdded = orderService.addOrder(order);
 
             if (isOrderAdded) {
                 boolean isOrderDetailAdded = addOrderDetails(orderDetails);
-                if (isOrderDetailAdded){
-                    boolean isStockUpdated = updateOrderDetails(orderDetails);
-                    if (isStockUpdated) {
-                        connection.commit();
-                        new Alert(Alert.AlertType.INFORMATION,"Order Placed!").showAndWait();
-                    }
+                boolean isStockUpdated = updateOrderDetails(orderDetails);
+
+                if (isOrderDetailAdded && isStockUpdated) {
+                    connection.commit();
+                    new Alert(Alert.AlertType.INFORMATION,"Order Placed!").showAndWait();
+
+                    // Always clear the same cart
+                    ProductCardController.getCartItemList().clear();
+
+                    // Generate bill
+                    JasperDesign design = JRXmlLoader.load("src/main/resources/view/Report/Bill.jrxml");
+                    JasperReport jasperReport = JasperCompileManager.compileReport(design);
+
+                    Map<String, Object> parameters = new HashMap<>();
+                    parameters.put("OrderID", order.getOrderId());
+
+                    JasperPrint jasperPrint = JasperFillManager.fillReport(jasperReport, parameters, connection);
+                    JasperExportManager.exportReportToPdfFile(jasperPrint, "bill.pdf");
+                    JasperViewer.viewReport(jasperPrint, false);
+
+                } else {
+                    connection.rollback();
+                    new Alert(Alert.AlertType.ERROR,"Failed to place order!").showAndWait();
                 }
+            } else {
+                connection.rollback();
+                new Alert(Alert.AlertType.ERROR,"Failed to place order!").showAndWait();
             }
-            connection.rollback();
-
-            JasperDesign design = JRXmlLoader.load("src/main/resources/view/Report/Bill.jrxml");
-            JasperReport jasperReport = JasperCompileManager.compileReport(design);
-
-            Map<String, Object> parameters = new HashMap<>();
-            parameters.put("OrderID", order.getOrderId());
-
-            JasperPrint jasperPrint = JasperFillManager.fillReport(
-                    jasperReport,
-                    parameters,
-                    DBConnection.getInstance().getConnection()
-            );
-
-            JasperExportManager.exportReportToPdfFile(jasperPrint, "bill.pdf");
-            JasperViewer.viewReport(jasperPrint, false);
-
 
         } catch (JRException |SQLException e) {
             e.printStackTrace();
@@ -1672,24 +1490,12 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         loadProductTable();
     }
 
-    private Boolean addOrder(Order order) throws SQLException {
-        return crudUtil.execute(
-                "INSERT INTO orders (order_id, date, time, total, cash, balance, no_of_products, customer_id, customer_email) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                order.getOrderId(),
-                order.getDate(),
-                order.getTime(),
-                order.getTotal(),
-                order.getCash(),
-                order.getBalance(),
-                order.getNoOfProducts(),
-                order.getCustomerId(),
-                order.getCustomerEmail()
-        );
 
-    }
+
+
     private Boolean addOrderDetails(List<OrderDetails> orderDetails) throws SQLException {
         for (OrderDetails details : orderDetails){
-            Boolean isAdd = addOrderDetailsToDB(details);
+            Boolean isAdd = orderDetailsService.addOrderDetails(details);
             if(!isAdd){
                 return false;
             }
@@ -1697,34 +1503,16 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         return true;
     }
 
-    private Boolean addOrderDetailsToDB(OrderDetails orderDetails) throws SQLException {
-        return crudUtil.execute(
-                "INSERT INTO order_details (order_id, product_id, product_name, qty, unit_price, sub_total) VALUES (?, ?, ?, ?, ?, ?)",
-                orderDetails.getOrderID(),
-                orderDetails.getProductID(),
-                orderDetails.getProductName(),
-                orderDetails.getQty(),
-                orderDetails.getUnitPrice(),
-                orderDetails.getSubTotal()
-        );
-    }
+
 
     private Boolean updateOrderDetails(List<OrderDetails> orderDetails) throws SQLException {
         for (OrderDetails details : orderDetails){
-            Boolean isUpdate = updateOrderDetailsInDB(details);
+            Boolean isUpdate = orderDetailsService.updateOrderDetails(details);
             if(!isUpdate){
                 return false;
             }
         }
         return true;
-    }
-
-    private Boolean updateOrderDetailsInDB(OrderDetails orderDetails) throws SQLException {
-        return crudUtil.execute(
-                "UPDATE products SET total_units = total_units - ? WHERE product_id = ?",
-                orderDetails.getQty(),
-                orderDetails.getProductID()
-        );
     }
 
 
@@ -1831,8 +1619,8 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         }
 
         try {
-            ResultSet resultSet = crudUtil.execute("SELECT user_id FROM accounts WHERE user_id = ?", userID);
-            if (resultSet.next()) {
+            Boolean accountExcist = accountService.isAccountExcist(userID);
+            if (accountExcist) {
                 new Alert(Alert.AlertType.WARNING, "Account is already exists! ").show();
                 return;
             }
@@ -1844,14 +1632,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         Account newAccount = new Account(userID, userName, userEmail, userPassword, userRole);
 
         try {
-            boolean isAddedAccount = crudUtil.execute(
-                    "INSERT INTO accounts (user_id, name, email, password, role) VALUES (?, ?, ?, ?, ?)",
-                    newAccount.getUserID(),
-                    newAccount.getUserName(),
-                    newAccount.getUserEmail(),
-                    newAccount.getUserPassword(),
-                    newAccount.getUserRole()
-            );
+            boolean isAddedAccount = accountService.addAccount(newAccount);
 
             if (isAddedAccount) {
                 new Alert(Alert.AlertType.INFORMATION, "Account added successfully!").show();
@@ -1876,20 +1657,9 @@ public class OrderFormController implements Initializable, CartUpdateListener {
 
     private void loadAccountTable() {
         try {
-            List<Account> accountDataList = new ArrayList<>();
-            ResultSet resultSet = crudUtil.execute("SELECT * FROM accounts");
+            List<Account> allAccountDataList = accountService.getAllAccount();
 
-            while (resultSet.next()) {
-                accountDataList.add(new Account(
-                        resultSet.getString("user_id"),
-                        resultSet.getString("name"),
-                        resultSet.getString("email"),
-                        resultSet.getString("password"),
-                        resultSet.getString("role")
-                ));
-            }
-
-            tblAccountData.setItems(FXCollections.observableArrayList(accountDataList));
+            tblAccountData.setItems(FXCollections.observableArrayList(allAccountDataList));
 
             colAccountID.setCellValueFactory(new PropertyValueFactory<>("userID"));
             colAccountName.setCellValueFactory(new PropertyValueFactory<>("userName"));
@@ -1949,14 +1719,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         System.out.println(updatedAccount);
 
         try {
-            boolean isUpdated = crudUtil.execute(
-                    "UPDATE accounts SET name = ?, email = ?, password = ?, role = ? WHERE user_id = ? ",
-                    updatedAccount.getUserName(),
-                    updatedAccount.getUserEmail(),
-                    updatedAccount.getUserPassword(),
-                    updatedAccount.getUserRole(),
-                    updatedAccount.getUserID()
-            );
+            boolean isUpdated = accountService.updateAccount(updatedAccount);
 
             if (isUpdated) {
                 new Alert(Alert.AlertType.INFORMATION, "Account Updated successfully!").show();
@@ -1998,7 +1761,7 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         String deleteText = txtAccountID.getText();
 
         try {
-            boolean isDeleted = crudUtil.execute("DELETE FROM accounts WHERE user_id = ?", deleteText);
+            boolean isDeleted = accountService.deleteAccountById(deleteText);
 
             if (isDeleted) {
                 System.out.println("Account deleted successfully.");
@@ -2026,12 +1789,11 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         }
 
         try {
-            ResultSet resultSet = crudUtil.execute("SELECT name, email FROM user WHERE user_id = ?", userID);
+            User user = userService.searchUserById(userID);
 
-            if (resultSet.next()) {
-                // User exists, set values
-                txtAccountName.setText(resultSet.getString("name"));
-                txtAccountUserName.setText(resultSet.getString("email"));
+            if (user != null) {
+                txtAccountName.setText(user.getUserName());
+                txtAccountUserName.setText(user.getUserEmail()  );
             } else {
                 // User doesn't exist
                 new Alert(Alert.AlertType.ERROR, "User ID not found in user table.").show();
@@ -2081,99 +1843,72 @@ public class OrderFormController implements Initializable, CartUpdateListener {
     }
 
     public void loadDailySalesData() {
-
         lineChartDailySale.getData().clear();
 
         int currentYear = LocalDate.now().getYear();
-
-        // === Set chart title and axis labels ===
         lineChartDailySale.setTitle("Daily Sales Overview - " + currentYear);
         lineChartDailySale.getXAxis().setLabel("Day of Month");
         lineChartDailySale.getYAxis().setLabel("Total Sales (Rs.)");
         lineChartDailySale.setLegendSide(Side.RIGHT);
 
-        // === Optional: Set X-axis categories from 1 to 31 ===
         CategoryAxis xAxis = (CategoryAxis) lineChartDailySale.getXAxis();
         List<String> days = IntStream.rangeClosed(1, 31)
                 .mapToObj(String::valueOf)
                 .collect(Collectors.toList());
         xAxis.setCategories(FXCollections.observableArrayList(days));
 
-        // Map to hold sales data grouped by month
         Map<String, XYChart.Series<String, Number>> seriesMap = new LinkedHashMap<>();
 
-        // === Filter orders only for the current year ===
-        String query = "SELECT date, SUM(total) AS total_sales " +
-                "FROM orders " +
-                "WHERE YEAR(date) = ? " +
-                "GROUP BY date " +
-                "ORDER BY date";
-
         try {
-            ResultSet rs = crudUtil.execute(query, currentYear); // Pass currentYear as parameter
+            List<DailySales> salesList = orderService.getDailySalesForYear(currentYear);
 
-            while (rs.next()) {
-                LocalDate localDate = rs.getDate("date").toLocalDate();
-                String dayOfMonth = String.valueOf(localDate.getDayOfMonth());
-                String monthKey = localDate.getYear() + "-" + String.format("%02d", localDate.getMonthValue());
+            for (DailySales dto : salesList) {
+                String dayOfMonth = String.valueOf(dto.getDate().getDayOfMonth());
+                String monthKey = dto.getDate().getYear() + "-" + String.format("%02d", dto.getDate().getMonthValue());
 
-                // Create or retrieve the series for this month
-                XYChart.Series<String, Number> monthSeries = seriesMap.computeIfAbsent(monthKey, k -> {
-                    XYChart.Series<String, Number> series = new XYChart.Series<>();
-                    series.setName("\nSales - " + k);  // NO newline here
-                    return series;
-                });
+                XYChart.Series<String, Number> monthSeries =
+                        seriesMap.computeIfAbsent(monthKey, k -> {
+                            XYChart.Series<String, Number> series = new XYChart.Series<>();
+                            series.setName("Sales - " + k);
+                            return series;
+                        });
 
-                double totalSales = rs.getDouble("total_sales");
-
-                // Add data to the correct month series
-                monthSeries.getData().add(new XYChart.Data<>(dayOfMonth, totalSales));
+                monthSeries.getData().add(new XYChart.Data<>(dayOfMonth, dto.getTotalSales()));
             }
-
         } catch (SQLException e) {
             e.printStackTrace();
         }
 
-        // Add all month series to the line chart
         lineChartDailySale.getData().addAll(seriesMap.values());
     }
+
 
     public void loadMonthlySalesToBarChart() {
         barChartDailySale.getData().clear();
 
         int currentYear = LocalDate.now().getYear();
 
-        // === Set chart title and axis labels ===
         barChartDailySale.setTitle("Monthly Sales Overview - " + currentYear);
         barChartDailySale.getXAxis().setLabel("Month");
         barChartDailySale.getYAxis().setLabel("Total Sales (Rs.)");
-        barChartDailySale.setLegendVisible(false); // Only one series
+        barChartDailySale.setLegendVisible(false);
 
-        // === Set X-axis categories to month names ===
         List<String> monthNames = Arrays.stream(Month.values())
-                .map(m -> m.getDisplayName(TextStyle.FULL, Locale.ENGLISH)) // "January", etc.
+                .map(m -> m.getDisplayName(TextStyle.FULL, Locale.ENGLISH))
                 .collect(Collectors.toList());
-        ((CategoryAxis) barChartDailySale.getXAxis()).setCategories(FXCollections.observableArrayList(monthNames));
-
-        // === Query to group sales by month ===
-        String query = "SELECT MONTH(date) AS m, SUM(total) AS total_sales " +
-                "FROM orders " +
-                "WHERE YEAR(date) = ? " +
-                "GROUP BY m " +
-                "ORDER BY m";
+        ((CategoryAxis) barChartDailySale.getXAxis())
+                .setCategories(FXCollections.observableArrayList(monthNames));
 
         XYChart.Series<String, Number> series = new XYChart.Series<>();
         series.setName("Monthly Sales");
 
         try {
-            ResultSet rs = crudUtil.execute(query, currentYear);
+            List<MonthlySales> salesList = orderService.getMonthlySalesForYear(currentYear);
 
-            while (rs.next()) {
-                int month = rs.getInt("m");
-                double totalSales = rs.getDouble("total_sales");
-
-                String monthName = Month.of(month).getDisplayName(TextStyle.FULL, Locale.ENGLISH);
-                series.getData().add(new XYChart.Data<>(monthName, totalSales));
+            for (MonthlySales dto : salesList) {
+                String monthName = Month.of(dto.getMonth())
+                        .getDisplayName(TextStyle.FULL, Locale.ENGLISH);
+                series.getData().add(new XYChart.Data<>(monthName, dto.getTotalSales()));
             }
 
         } catch (SQLException e) {
@@ -2183,37 +1918,27 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         barChartDailySale.getData().add(series);
     }
 
+
     public void loadProductCategoryPieChart() {
-        Map<String, Integer> categoryTotals = new HashMap<>();
+        pieChartProductCategory.getData().clear();
 
         try {
-            ResultSet resultSet = crudUtil.execute("SELECT category, total_units FROM products");
-
+            List<ProductCategory> categoryData = productService.getProductCategoryTotals();
+            Map<String, Integer> categoryTotals = new HashMap<>();
             int grandTotal = 0;
 
-            while (resultSet.next()) {
-                String category = resultSet.getString("category");
-                int totalUnits = resultSet.getInt("total_units");
-
-                // Normalize categories
-                if (category.equalsIgnoreCase("Women")) category = "Ladies";
-                else if (category.equalsIgnoreCase("Men")) category = "Gents";
-                else if (category.equalsIgnoreCase("Kids")) category = "Kids";
-
-                categoryTotals.put(category, categoryTotals.getOrDefault(category, 0) + totalUnits);
-                grandTotal += totalUnits;
+            for (ProductCategory dto : categoryData) {
+                categoryTotals.put(dto.getCategory(),
+                        categoryTotals.getOrDefault(dto.getCategory(), 0) + dto.getTotalUnits());
+                grandTotal += dto.getTotalUnits();
             }
 
-            // Populate pie chart
             ObservableList<PieChart.Data> pieChartData = FXCollections.observableArrayList();
             for (Map.Entry<String, Integer> entry : categoryTotals.entrySet()) {
                 String category = entry.getKey();
                 int count = entry.getValue();
                 double percentage = (count * 100.0) / grandTotal;
-
-                // Display name with percentage (rounded to 1 decimal place)
                 String label = String.format("%s (%.1f%%)", category, percentage);
-
                 pieChartData.add(new PieChart.Data(label, count));
             }
 
@@ -2221,13 +1946,12 @@ public class OrderFormController implements Initializable, CartUpdateListener {
             pieChartProductCategory.setTitle("Current Stock by Category");
             pieChartProductCategory.setLegendSide(Side.RIGHT);
 
-            // Add tooltips with units and percentage
+            // Tooltips
             for (PieChart.Data data : pieChartData) {
                 double percent = (data.getPieValue() * 100.0) / grandTotal;
                 String tooltipText = String.format("%s: %d units (%.1f%%)",
                         data.getName(), (int) data.getPieValue(), percent);
-                Tooltip tooltip = new Tooltip(tooltipText);
-                Tooltip.install(data.getNode(), tooltip);
+                Tooltip.install(data.getNode(), new Tooltip(tooltipText));
             }
 
         } catch (SQLException e) {
@@ -2236,29 +1960,22 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         }
     }
 
+
     public void loadUserGenderBarChart() {
-        // Clear previous data
         barChartUserGender.getData().clear();
 
+        XYChart.Series<String, Number> genderSeries = new XYChart.Series<>();
+        genderSeries.setName("Gender Distribution");
+
         try {
-            // Query: Get count of users grouped by gender
-            ResultSet resultSet = crudUtil.execute("SELECT gender, COUNT(*) AS total_users FROM user GROUP BY gender");
+            List<GenderCount> genderData = userService.getUserCountByGender();
 
-            // Create a data series
-            XYChart.Series<String, Number> genderSeries = new XYChart.Series<>();
-            genderSeries.setName("Gender Distribution");
-
-            // Add data to the series
-            while (resultSet.next()) {
-                String gender = resultSet.getString("gender");
-                int count = resultSet.getInt("total_users");
-                genderSeries.getData().add(new XYChart.Data<>(gender, count));
+            for (GenderCount dto : genderData) {
+                genderSeries.getData().add(new XYChart.Data<>(dto.getGender(), dto.getCount()));
             }
 
-            // Add the series to the bar chart
             barChartUserGender.getData().add(genderSeries);
 
-            // Optional: Set chart title and axis labels
             barChartUserGender.setTitle("User Count by Gender");
             barChartUserGender.getXAxis().setLabel("Gender");
             barChartUserGender.getYAxis().setLabel("Number of Users");
@@ -2269,59 +1986,43 @@ public class OrderFormController implements Initializable, CartUpdateListener {
         }
     }
 
-    public void loadDailyCustomerCountData() {
-        // Clear existing data
-        lineChartDailyCustomer.getData().clear();
 
-        // Set preferred width for wider X-axis
+    public void loadDailyCustomerCountData() {
+        lineChartDailyCustomer.getData().clear();
         lineChartDailyCustomer.setPrefWidth(800);
 
         int currentYear = LocalDate.now().getYear();
-
-        // Set chart title and axis labels
         lineChartDailyCustomer.setTitle("Daily Customer Count - " + currentYear);
         lineChartDailyCustomer.getXAxis().setLabel("Day of Month");
         lineChartDailyCustomer.getYAxis().setLabel("Number of Customers");
         lineChartDailyCustomer.setLegendSide(Side.RIGHT);
 
-        // Configure X-axis (CategoryAxis)
+        // Configure X-axis
         CategoryAxis xAxis = (CategoryAxis) lineChartDailyCustomer.getXAxis();
         List<String> days = IntStream.rangeClosed(1, 31)
                 .mapToObj(String::valueOf)
                 .collect(Collectors.toList());
         xAxis.setCategories(FXCollections.observableArrayList(days));
-        xAxis.setTickLabelRotation(0); // Horizontal labels
+        xAxis.setTickLabelRotation(0);
         xAxis.setAutoRanging(false);
 
-        // Series map for each month
         Map<String, XYChart.Series<String, Number>> seriesMap = new LinkedHashMap<>();
 
-        // SQL to get distinct customer count per date for the current year
-        String query = "SELECT date, COUNT(DISTINCT customer_id) AS customer_count " +
-                "FROM orders " +
-                "WHERE YEAR(date) = ? " +
-                "GROUP BY date " +
-                "ORDER BY date";
-
         try {
-            ResultSet rs = crudUtil.execute(query, currentYear);
+            List<DailyCustomerCount> dataList = orderService.getDailyCustomerCount(currentYear);
 
-            while (rs.next()) {
-                LocalDate localDate = rs.getDate("date").toLocalDate();
-                String dayOfMonth = String.valueOf(localDate.getDayOfMonth());
-                String monthKey = localDate.getYear() + "-" + String.format("%02d", localDate.getMonthValue());
+            for (DailyCustomerCount dto : dataList) {
+                LocalDate date = dto.getDate();
+                String dayOfMonth = String.valueOf(date.getDayOfMonth());
+                String monthKey = date.getYear() + "-" + String.format("%02d", date.getMonthValue());
 
-                // Create or retrieve the series for this month
                 XYChart.Series<String, Number> monthSeries = seriesMap.computeIfAbsent(monthKey, k -> {
                     XYChart.Series<String, Number> series = new XYChart.Series<>();
                     series.setName("\nCustomers - " + k);
                     return series;
                 });
 
-                int customerCount = rs.getInt("customer_count");
-
-                // Add data point to series
-                monthSeries.getData().add(new XYChart.Data<>(dayOfMonth, customerCount));
+                monthSeries.getData().add(new XYChart.Data<>(dayOfMonth, dto.getCustomerCount()));
             }
 
         } catch (SQLException e) {
@@ -2329,9 +2030,9 @@ public class OrderFormController implements Initializable, CartUpdateListener {
             new Alert(Alert.AlertType.ERROR, "Failed to load daily customer data.").show();
         }
 
-        // Add all series to the chart
         lineChartDailyCustomer.getData().addAll(seriesMap.values());
     }
+
 
 
     public void btnCutomerDashboard(MouseEvent mouseEvent) {
